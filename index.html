@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Branch &amp; Bound Studio · Integer Programming Visualizer</title>
+  <meta name="description" content="Interactive, step-by-step Branch-and-Bound visualizer for integer programming." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,600&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <header class="hero">
+    <div>
+      <p class="eyebrow">Integer Programming · Interactive Visualizer</p>
+      <h1>Branch &amp; Bound <em>Studio</em></h1>
+      <p class="lede">Watch the Branch-and-Bound algorithm solve an integer program one node at a time.
+        Every LP relaxation, branching decision, and pruned node is shown in the search tree, and you can click any node to inspect it.</p>
+    </div>
+    <div class="hero-side">
+      <div class="kbd-hints">
+        <span><kbd>→</kbd> step</span>
+        <span><kbd>Space</kbd> run / pause</span>
+        <span><kbd>F</kbd> finish</span>
+        <span><kbd>R</kbd> reset</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1 + 2 : formulation and LP relaxation -->
+    <section class="row two">
+      <div class="card">
+        <div class="card-head">
+          <h2><span class="num">1</span>Problem Formulation</h2>
+          <button class="small" id="btn-edit">Edit problem</button>
+        </div>
+        <div class="formulation" id="formulation"></div>
+
+        <div class="editor" id="editor">
+          <div class="obj-line">
+            <select id="ed-sense">
+              <option value="max">Maximize</option>
+              <option value="min">Minimize</option>
+            </select>
+            <span>z =</span>
+            <input type="number" step="any" id="ed-c1" /> <span><i>x</i><sub>1</sub> +</span>
+            <input type="number" step="any" id="ed-c2" /> <span><i>x</i><sub>2</sub></span>
+          </div>
+          <table>
+            <thead><tr><th>#</th><th>coef x₁</th><th>coef x₂</th><th>type</th><th>RHS</th><th></th></tr></thead>
+            <tbody id="ed-rows"></tbody>
+          </table>
+          <div class="btn-row">
+            <button class="small" id="btn-add-row">+ Add constraint</button>
+            <button class="small primary" id="btn-apply">Apply &amp; restart</button>
+            <button class="small ghost" id="btn-default">Restore assignment problem</button>
+          </div>
+          <p class="err" id="ed-err"></p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2><span class="num">2</span>LP Relaxation</h2>
+          <p class="sub">Integrality dropped: <i>x</i><sub>1</sub>, <i>x</i><sub>2</sub> ∈ ℝ</p>
+        </div>
+        <div id="relaxation"></div>
+      </div>
+    </section>
+
+    <!-- controls -->
+    <section class="card controls" aria-label="Algorithm controls">
+      <div class="group">
+        <button class="primary" id="btn-step" title="Process the next node (→)">Step ▸</button>
+        <button id="btn-run" title="Run / pause (Space)">Run ▶</button>
+        <button id="btn-finish" title="Run to completion (F)">Finish ⏭</button>
+        <button class="ghost" id="btn-reset" title="Reset (R)">Reset ↺</button>
+        <label class="inline">Speed <input type="range" id="speed" min="150" max="2000" step="50" value="900" /></label>
+      </div>
+      <div class="group">
+        <label>Node selection
+          <select id="opt-select">
+            <option value="dfs">Depth-first (LIFO)</option>
+            <option value="bfs">Breadth-first (FIFO)</option>
+            <option value="best">Best-bound first</option>
+          </select>
+        </label>
+        <label>Branching variable
+          <select id="opt-branch">
+            <option value="mostfrac">Most fractional</option>
+            <option value="first">First fractional (lowest index)</option>
+            <option value="leastfrac">Least fractional</option>
+          </select>
+        </label>
+        <label>Explore first
+          <select id="opt-child">
+            <option value="down">≤ branch (down)</option>
+            <option value="up">≥ branch (up)</option>
+          </select>
+        </label>
+        <label class="inline" title="If every objective coefficient is an integer, any integer solution has an integer z, so the bound can be rounded down (max) before comparing.">
+          <input type="checkbox" id="opt-round" /> Round bound (integer c)
+        </label>
+      </div>
+    </section>
+
+    <section class="status-strip" id="status-strip"></section>
+
+    <!-- 3 : tree -->
+    <section class="card">
+      <div class="card-head">
+        <h2><span class="num">3</span>Branch-and-Bound Search Tree</h2>
+        <div class="legend">
+          <span><i class="sw pending"></i>Pending</span>
+          <span><i class="sw branched"></i>Branched</span>
+          <span><i class="sw integer"></i>Integer solution</span>
+          <span><i class="sw bound"></i>Pruned by bound</span>
+          <span><i class="sw infeasible"></i>Pruned: infeasible</span>
+        </div>
+      </div>
+      <div class="tree-wrap" id="tree-wrap"><svg id="tree"></svg></div>
+      <p class="sub" style="margin-top:8px">Tip: click any node to see its LP, its region on the graph, and why the algorithm decided what it did. The badge on each node is the order it was processed in.</p>
+    </section>
+
+    <!-- 4 : graph + inspector -->
+    <section class="row graph-row">
+      <div class="card">
+        <div class="card-head">
+          <h2><span class="num">4</span>Feasible Region</h2>
+          <p class="sub" id="graph-caption">Root LP relaxation</p>
+        </div>
+        <svg id="graph" viewBox="0 0 560 470" role="img" aria-label="Feasible region plot"></svg>
+        <div class="graph-legend">
+          <span><i class="dot" style="background:#e9dff8;border:1px solid #b9a3e3"></i>Original LP region</span>
+          <span><i class="dot" style="background:#d77fae"></i>Selected node's region</span>
+          <span><i class="dot" style="background:#5e4396"></i>Feasible integer point</span>
+          <span><i class="dot" style="background:#fff;border:2px solid #5e4396"></i>Node LP optimum</span>
+          <span>★ Incumbent</span>
+          <span>– – Objective line</span>
+        </div>
+      </div>
+
+      <div class="card inspector">
+        <div class="card-head">
+          <h2>Node Inspector</h2>
+        </div>
+        <div id="inspector"></div>
+      </div>
+    </section>
+
+    <!-- 5 : results + log -->
+    <section class="row two">
+      <div class="card">
+        <div class="card-head">
+          <h2><span class="num">5</span>Final Results</h2>
+        </div>
+        <div id="results"></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Decision Log</h2>
+          <p class="sub">Click an entry to jump to that node</p>
+        </div>
+        <ul class="log" id="log"></ul>
+      </div>
+    </section>
+
+    <!-- extra: strategy comparison -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Strategy Comparison</h2>
+        <p class="sub">The same problem solved with every node-selection and branching rule (using your "Explore first" and rounding settings)</p>
+      </div>
+      <div id="compare"></div>
+    </section>
+
+    <section class="card">
+      <details class="how">
+        <summary>How Branch-and-Bound works</summary>
+        <ol>
+          <li><b>Relax.</b> Drop the integer requirement and solve the LP. Its objective value is a <i>bound</i>: no integer solution in that region can do better.</li>
+          <li><b>Branch.</b> If a variable <i>x<sub>j</sub></i> is fractional (say 4.89), split the region into <i>x<sub>j</sub></i> ≤ 4 and <i>x<sub>j</sub></i> ≥ 5. The fractional point is cut away, but no integer point is lost.</li>
+          <li><b>Bound and prune.</b> A node is closed (fathomed) if (a) its LP is infeasible, (b) its LP bound is not better than the best integer solution found so far (the <i>incumbent</i>), or (c) its LP solution is already integer, in which case it may become the new incumbent.</li>
+          <li><b>Repeat</b> until no open nodes are left. The incumbent is then optimal.</li>
+        </ol>
+        <p class="sub">The LP relaxations are solved with a two-phase simplex method written for this page (js/simplex.js). The branch-and-bound logic is in js/branchbound.js, and the tree is built on the fly as the algorithm runs.</p>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    Built by Tamishna Prionty · Industrial Engineering, University of South Florida ·
+    HTML, CSS &amp; JavaScript, no libraries
+  </footer>
+
+  <script src="js/simplex.js"></script>
+  <script src="js/branchbound.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
